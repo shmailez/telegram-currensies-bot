@@ -1,6 +1,51 @@
-curl -X POST "https://api.telegram.org/bot{{ secrets.TELEGRAM_BOT_TOKEN }}/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "https://telegram-currensies-bot.vercel.app/api/webhook",
-    "secret_token": "my_secret_token_2026"
-  }'
+name: Test, Deploy to Vercel & Set Webhook
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run unit tests
+        run: node --test
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel
+
+      - name: Pull Vercel Environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Build Project Artifacts
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Deploy Project Artifacts to Vercel
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Register Telegram Webhook
+        run: |
+          curl -X POST "https://api.telegram.org/bot{{ secrets.TELEGRAM_BOT_TOKEN }}/setWebhook" \
+            -H "Content-Type: application/json" \
+            -d "{\"url\": \"${{ secrets.BOT_DOMAIN }}/api/webhook\", \"secret_token\": \"${{ secrets.TELEGRAM_WEBHOOK_SECRET }}\", \"drop_pending_updates\": true}"
+
+
+
