@@ -2,7 +2,7 @@
   "messenger": {
     "provider": "telegram",
     "telegram": {
-      "token": "9248476504:AAGdeNGkXPuyDREt7-WvXP7pMzubFGRhNvI",
+      "token": "token",
       "pollingTimeoutSec": 25
     }
   },
