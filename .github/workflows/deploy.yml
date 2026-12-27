@@ -1,0 +1,6 @@
+curl -X POST "https://api.telegram.org/bot{{ secrets.TELEGRAM_BOT_TOKEN }}/setWebhook" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://telegram-currensies-bot.vercel.app/api/webhook",
+    "secret_token": "my_secret_token_2026"
+  }'

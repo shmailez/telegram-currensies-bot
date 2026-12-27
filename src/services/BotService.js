@@ -1,66 +1,64 @@
-export const MESSAGES = {
-  START:
-    'Привет! Я помогу тебе узнать текущие курсы валют.\n' +
-    'Напиши /currency для получения списка доступных валют.',
-  ASK_PAIR: 'Введи валютную пару в формате USD-EUR, чтобы узнать курс обмена.',
-  ERROR:
-    'Ой! Что-то пошло не так. Убедись, что ввел валютную пару в формате USD-EUR, или попробуй позже.',
-  UNKNOWN_COMMAND: 'Используй /start для начала работы или /currency для запроса курса валют.',
-};
-
-const PAIR_REGEX = /^([A-Z]{3})-([A-Z]{3})$/;
-
 export class BotService {
-  constructor({ currencyProvider, logger }) {
+  constructor(messenger, currencyProvider, logger = console) {
+    this.messenger = messenger;
     this.currencyProvider = currencyProvider;
     this.logger = logger;
-    // Хранит chatId пользователей, от которых бот ждёт ввод валютной пары
-    this.awaitingPairChats = new Set();
   }
 
-  /**
-   * Обрабатывает входящее сообщение и возвращает текст ответа для пользователя.
-   */
-  async handleMessage({ chatId, text }) {
-    const input = (text || '').trim();
+  async handleUpdate(update) {
+    const message = update?.message;
+    if (!message || !message.text) return;
+
+    const chatId = message.chat.id;
+    const text = message.text.trim();
+
+    // 1. Команда /start
+    if (text === '/start') {
+      await this.messenger.sendMessage(
+        chatId,
+        'Привет! Отправь валютную пару в формате `USD-EUR` или команду `/currency USD-EUR`, чтобы узнать актуальный курс.'
+      );
+      return;
+    }
+
+    // 2. Команда /currency без параметров
+    if (text === '/currency') {
+      await this.messenger.sendMessage(
+        chatId,
+        'Укажите валютную пару. Например: `USD-EUR` или `USD-KZT`'
+      );
+      return;
+    }
+
+    // 3. Извлекаем пару из "/currency USD-EUR" или просто "USD-EUR"
+    const rawPair = text.startsWith('/currency ')
+      ? text.replace('/currency ', '').trim()
+      : text;
+
+    const match = rawPair.toUpperCase().match(/^([A-Z]{3})-([A-Z]{3})$/);
+
+    if (!match) {
+      await this.messenger.sendMessage(
+        chatId,
+        'Неверный формат. Используйте формат `ВАЛЮТА1-ВАЛЮТА2`, например: `USD-EUR`'
+      );
+      return;
+    }
+
+    const [, base, target] = match;
 
     try {
-      if (input === '/start') {
-        this.awaitingPairChats.delete(chatId);
-        return MESSAGES.START;
-      }
-
-      if (input === '/currency') {
-        this.awaitingPairChats.add(chatId);
-        return MESSAGES.ASK_PAIR;
-      }
-
-      // Проверяем ввод пары, если пользователь ранее вызвал /currency или сразу прислал пару
-      const isAwaitingPair = this.awaitingPairChats.has(chatId);
-      const match = input.match(PAIR_REGEX);
-
-      if (!match) {
-        if (isAwaitingPair) {
-          this.logger?.warn('Invalid currency pair format', { chatId, input });
-          return MESSAGES.ERROR;
-        }
-        return MESSAGES.UNKNOWN_COMMAND;
-      }
-
-      const [, base, target] = match;
       const rate = await this.currencyProvider.getRate(base, target);
-
-      this.awaitingPairChats.delete(chatId);
-      const formattedRate = Number.isInteger(rate) ? rate.toFixed(2) : String(rate);
-
-      return `Текущий курс ${base} к ${target}: ${formattedRate}.`;
-    } catch (error) {
-      this.logger?.error('BotService handleMessage error', {
+      await this.messenger.sendMessage(
         chatId,
-        input,
-        error,
-      });
-      return MESSAGES.ERROR;
+        `Курс **1 ${base}** = **${rate} ${target}**`
+      );
+    } catch (error) {
+      this.logger.error('Currency fetch error:', error);
+      await this.messenger.sendMessage(
+        chatId,
+        `Не удалось получить курс для пары ${base}-${target}. Проверьте коды валют.`
+      );
     }
   }
 }
