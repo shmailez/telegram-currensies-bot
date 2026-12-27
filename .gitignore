@@ -2,3 +2,4 @@ node_modules/
 logs/
 .env
 config.json
+config.example.json
