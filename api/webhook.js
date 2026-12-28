@@ -1,3 +1,4 @@
+import { Logger } from '../src/logger/logger.js';
 import { CurrencyProviderFactory } from '../src/providers/currency/CurrencyProviderFactory.js';
 import { TelegramMessenger } from '../src/messengers/TelegramMessenger.js';
 import { BotService } from '../src/services/BotService.js';
@@ -5,16 +6,24 @@ import { BotService } from '../src/services/BotService.js';
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const secretToken = process.env.TELEGRAM_WEBHOOK_SECRET;
 
-// Важно: проверьте, как именно создаётся TelegramMessenger в вашем src/index.js
-// (обычно это new TelegramMessenger({ token, logger: console }) или new TelegramMessenger(token))
-const messenger = new TelegramMessenger({ token, logger: console });
+const logger = new Logger({ logFile: null, silent: false });
 
 const currencyProvider = CurrencyProviderFactory.create(
-  process.env.CURRENCY_PROVIDER || 'frankfurter',
-  { logger: console }
+  {
+    provider: process.env.CURRENCY_PROVIDER || 'frankfurter',
+    frankfurter: {
+      baseUrl: 'https://api.frankfurter.dev/v1',
+    },
+  },
+  logger
 );
 
-const botService = new BotService({ currencyProvider, logger: console });
+const messenger = new TelegramMessenger({
+  token,
+  logger,
+});
+
+const botService = new BotService({ currencyProvider, logger });
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -29,7 +38,7 @@ export default async function handler(req, res) {
     await botService.handleUpdate(req.body, messenger);
     return res.status(200).json({ ok: true });
   } catch (error) {
-    console.error('Webhook error:', error);
+    logger.error('Webhook error', { error });
     return res.status(200).json({ ok: false });
   }
 }
