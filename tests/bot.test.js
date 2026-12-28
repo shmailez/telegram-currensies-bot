@@ -8,7 +8,7 @@ import { BotService, MESSAGES } from '../src/services/BotService.js';
 function createTestBot(mockFetch) {
   const logger = new Logger({ logFile: null, silent: true });
   const currencyProvider = new FrankfurterProvider({
-    baseUrl: 'https://api.frankfurter.dev/v1',
+    baseUrl: 'https://frankfurter.dev',
     fetchImpl: mockFetch,
     logger,
   });
@@ -16,17 +16,28 @@ function createTestBot(mockFetch) {
 }
 
 describe('Telegram Currency Bot — User Flow & Error Handling', () => {
-  it('1. Успешный сценарий: /start -> /currency -> USD-EUR возвращает актуальный курс', async () => {
+  it('1. Успешный сценарий: /start -> /currency (список валют + кнопки) -> USD-EUR возвращает курс', async () => {
     const mockFetch = async (url) => {
-      assert.match(url, /\/latest\?base=USD&symbols=EUR$/);
+      if (url.endsWith('/currencies')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [
+            { code: 'USD', name: 'United States Dollar' },
+            { code: 'EUR', name: 'Euro' },
+            { code: 'KZT', name: 'Kazakhstani Tenge' },
+          ],
+        };
+      }
+
+      assert.match(url, /\/rate\/usd\/eur$/);
       return {
         ok: true,
         status: 200,
         json: async () => ({
-          amount: 1.0,
           base: 'USD',
-          date: '2026-12-26',
-          rates: { EUR: 0.92 },
+          quote: 'EUR',
+          rate: 0.92,
         }),
       };
     };
@@ -34,21 +45,36 @@ describe('Telegram Currency Bot — User Flow & Error Handling', () => {
     const bot = createTestBot(mockFetch);
     const chatId = 1001;
 
+    // 1. Проверяем /start (текст + наличие клавиатуры)
     const startReply = await bot.handleMessage({ chatId, text: '/start' });
-    assert.equal(startReply, MESSAGES.START);
+    assert.equal(startReply.text, MESSAGES.START);
+    assert.ok(Array.isArray(startReply.extra?.reply_markup?.inline_keyboard));
 
+    // 2. Проверяем /currency (подгрузка списка валют и кнопок)
     const askReply = await bot.handleMessage({ chatId, text: '/currency' });
-    assert.equal(askReply, MESSAGES.ASK_PAIR);
+    assert.ok(askReply.text.startsWith(MESSAGES.ASK_PAIR));
+    assert.match(askReply.text, /USD — United States Dollar/);
+    assert.match(askReply.text, /KZT — Kazakhstani Tenge/);
+    assert.ok(Array.isArray(askReply.extra?.reply_markup?.inline_keyboard));
 
+    // 3. Проверяем получение курса
     const rateReply = await bot.handleMessage({ chatId, text: 'USD-EUR' });
     assert.equal(rateReply, 'Текущий курс USD к EUR: 0.92.');
   });
 
-  it('2. Некорректный ввод от пользователя: неверный формат валютной пары возвращает сообщение об ошибке', async () => {
-    let fetchCalled = false;
-    const mockFetch = async () => {
-      fetchCalled = true;
-      throw new Error('HTTP-запрос не должен выполняться при невалидном вводе');
+  it('2. Некорректный ввод от пользователя: неверный формат валютной пары не делает лишних HTTP-запросов', async () => {
+    let rateFetchCalled = false;
+    const mockFetch = async (url) => {
+      if (url.endsWith('/currencies')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [{ code: 'USD', name: 'United States Dollar' }],
+        };
+      }
+
+      rateFetchCalled = true;
+      throw new Error('HTTP-запрос курса не должен выполняться при невалидном вводе');
     };
 
     const bot = createTestBot(mockFetch);
@@ -62,7 +88,7 @@ describe('Telegram Currency Bot — User Flow & Error Handling', () => {
       assert.equal(reply, MESSAGES.ERROR);
     }
 
-    assert.equal(fetchCalled, false);
+    assert.equal(rateFetchCalled, false);
   });
 
   it('3. Проблемы с подключением к внешнему сервису: сетевой сбой обрабатывается корректно', async () => {
@@ -73,9 +99,7 @@ describe('Telegram Currency Bot — User Flow & Error Handling', () => {
     const bot = createTestBot(mockFetch);
     const chatId = 1003;
 
-    await bot.handleMessage({ chatId, text: '/currency' });
     const reply = await bot.handleMessage({ chatId, text: 'USD-EUR' });
-
     assert.equal(reply, MESSAGES.ERROR);
   });
 
@@ -91,9 +115,7 @@ describe('Telegram Currency Bot — User Flow & Error Handling', () => {
     const bot = createTestBot(mockFetch);
     const chatId = 1004;
 
-    await bot.handleMessage({ chatId, text: '/currency' });
     const reply = await bot.handleMessage({ chatId, text: 'USD-XYZ' });
-
     assert.equal(reply, MESSAGES.ERROR);
   });
 });

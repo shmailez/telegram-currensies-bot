@@ -12,7 +12,7 @@ const currencyProvider = CurrencyProviderFactory.create(
   {
     provider: process.env.CURRENCY_PROVIDER || 'frankfurter',
     frankfurter: {
-      baseUrl: 'https://api.frankfurter.dev/v1',
+      baseUrl: process.env.FRANKFURTER_BASE_URL || 'https://frankfurter.dev',
     },
   },
   logger

@@ -43,9 +43,6 @@ jobs:
 
       - name: Register Telegram Webhook
         run: |
-          curl -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/setWebhook" \
+          curl -f -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/setWebhook" \
             -H "Content-Type: application/json" \
-            -d "{\"url\": \"${{ secrets.BOT_DOMAIN }}/api/webhook\", \"secret_token\": \"${{ secrets.TELEGRAM_WEBHOOK_SECRET }}\", \"drop_pending_updates\": true}"
-
-
-
+            -d "{\"url\": \"${{ secrets.BOT_DOMAIN }}/api/webhook\", \"secret_token\": \"${{ secrets.TELEGRAM_WEBHOOK_SECRET }}\", \"allowed_updates\": [\"message\", \"callback_query\"], \"drop_pending_updates\": true}"

@@ -11,6 +11,7 @@ export class TelegramMessenger extends BaseMessenger {
     this.fetch = fetchImpl;
     this.offset = 0;
     this.isRunning = false;
+    this.updateHandler = null;
   }
 
   async #callApi(method, payload = {}) {
@@ -30,11 +31,19 @@ export class TelegramMessenger extends BaseMessenger {
     return data.result;
   }
 
-  async sendMessage(chatId, text) {
+  /**
+   * Регистрация обработчика сырых обновлений (сообщения + нажатия на Inline-кнопки)
+   */
+  onUpdate(handler) {
+    this.updateHandler = handler;
+  }
+
+  async sendMessage(chatId, text, extra = {}) {
     try {
       return await this.#callApi('sendMessage', {
         chat_id: chatId,
         text,
+        ...extra,
       });
     } catch (error) {
       this.logger?.error('Telegram sendMessage failed', {
@@ -42,6 +51,30 @@ export class TelegramMessenger extends BaseMessenger {
         error,
       });
       throw error;
+    }
+  }
+
+  async sendTyping(chatId) {
+    try {
+      await this.#callApi('sendChatAction', {
+        chat_id: chatId,
+        action: 'typing',
+      });
+    } catch {
+      // Ошибка индикатора статуса не должна прерывать обработку запроса
+    }
+  }
+
+  async answerCallbackQuery(callbackQueryId, text = '') {
+    try {
+      const payload = { callback_query_id: callbackQueryId };
+      if (text) payload.text = text;
+      await this.#callApi('answerCallbackQuery', payload);
+    } catch (error) {
+      this.logger?.error('Telegram answerCallbackQuery failed', {
+        callbackQueryId,
+        error,
+      });
     }
   }
 
@@ -55,13 +88,18 @@ export class TelegramMessenger extends BaseMessenger {
         const updates = await this.#callApi('getUpdates', {
           offset: this.offset,
           timeout: this.pollingTimeoutSec,
-          allowed_updates: ['message'],
+          allowed_updates: ['message', 'callback_query'],
         });
 
         for (const update of updates) {
           this.offset = update.update_id + 1;
-          const message = update.message;
 
+          if (this.updateHandler) {
+            await this.updateHandler(update);
+            continue;
+          }
+
+          const message = update.message;
           if (message && typeof message.text === 'string' && this.messageHandler) {
             await this.messageHandler({
               chatId: message.chat.id,
