@@ -1,15 +1,19 @@
+import { CurrencyProviderFactory } from '../src/providers/currency/CurrencyProviderFactory.js';
+import { TelegramMessenger } from '../src/messengers/TelegramMessenger.js';
 import { BotService } from '../src/services/BotService.js';
-import { TelegramMessenger } from '../src/adapters/TelegramMessenger.js';
-import { FrankfurterProvider } from '../src/providers/currency/FrankfurterProvider.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const secretToken = process.env.TELEGRAM_WEBHOOK_SECRET;
 
-const messenger = new TelegramMessenger(token);
-const currencyProvider = new FrankfurterProvider({
-  baseUrl: 'https://api.frankfurter.dev/v1',
-  logger: console,
-});
+// Важно: проверьте, как именно создаётся TelegramMessenger в вашем src/index.js
+// (обычно это new TelegramMessenger({ token, logger: console }) или new TelegramMessenger(token))
+const messenger = new TelegramMessenger({ token, logger: console });
+
+const currencyProvider = CurrencyProviderFactory.create(
+  process.env.CURRENCY_PROVIDER || 'frankfurter',
+  { logger: console }
+);
+
 const botService = new BotService({ currencyProvider, logger: console });
 
 export default async function handler(req, res) {
