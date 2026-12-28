@@ -84,7 +84,7 @@ export class FrankfurterProvider extends BaseCurrencyProvider {
     return rate;
   }
 
-  async getCurrencies() {
+    async getCurrencies() {
     if (this.currenciesCache) {
       return this.currenciesCache;
     }
@@ -92,12 +92,12 @@ export class FrankfurterProvider extends BaseCurrencyProvider {
     const url = `${this.baseUrl}/currencies`;
     const data = await this._requestJson(url);
 
-    // Приводим ответ v2 (массив объектов [{ code, name }]) и v1 (объект { USD: "Name" }) к единому словарю { CODE: "Name" }
     let normalized = {};
     if (Array.isArray(data)) {
       for (const item of data) {
-        if (item?.code && item?.name) {
-          normalized[item.code.toUpperCase()] = item.name;
+        const currencyCode = item?.iso_code || item?.code;
+        if (currencyCode && item?.name) {
+          normalized[currencyCode.toUpperCase()] = item.name;
         }
       }
     } else if (data && typeof data === 'object') {
@@ -111,4 +111,5 @@ export class FrankfurterProvider extends BaseCurrencyProvider {
     this.currenciesCache = normalized;
     return normalized;
   }
+
 }
